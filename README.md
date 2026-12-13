@@ -50,6 +50,8 @@ silo .
 | `Space` | Quick Look 미리보기 |
 | `Cmd + I` | 파일/폴더 정보 보기 (Get Info) |
 | `F2` | 이름 변경 (인라인 편집) |
+| `Cmd + N` | 새 창 열기 (현재 폴더 기준) |
+| `Cmd + W` | 현재 창 닫기 |
 | `Cmd + Shift + N` | 새 폴더 만들기 |
 | `Cmd + C` / `Cmd + X` / `Cmd + V` | 복사 / 잘라내기 / 붙여넣기 |
 | `Cmd + Option + C` | 선택한 항목 전체 경로 복사 |

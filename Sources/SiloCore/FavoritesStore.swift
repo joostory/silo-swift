@@ -3,6 +3,7 @@ import Foundation
 @MainActor
 public final class FavoritesStore {
     public static let defaultStorageKey = "SiloFavoriteFolderPaths"
+    public static let didChangeNotification = Notification.Name("SiloFavoritesDidChange")
 
     private let defaults: UserDefaults
     private let storageKey: String
@@ -96,6 +97,7 @@ public final class FavoritesStore {
 
     private func save() {
         defaults.set(urls.map(\.path), forKey: storageKey)
+        NotificationCenter.default.post(name: Self.didChangeNotification, object: self)
     }
 
     private static func directoryExists(at url: URL) -> Bool {

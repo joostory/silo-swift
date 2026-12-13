@@ -4,6 +4,7 @@ import Foundation
 @MainActor
 final class ClipboardManager {
     static let shared = ClipboardManager()
+    static let didChangeNotification = Notification.Name("SiloClipboardDidChange")
 
     private var cutChangeCount: Int?
     private var internalCutURLs: Set<URL> = []
@@ -31,6 +32,7 @@ final class ClipboardManager {
         pb.writeObjects(urls as [NSURL])
         internalCutURLs.removeAll()
         cutChangeCount = nil
+        NotificationCenter.default.post(name: Self.didChangeNotification, object: self)
     }
 
     func cut(urls: [URL]) {
@@ -40,6 +42,7 @@ final class ClipboardManager {
         pb.writeObjects(urls as [NSURL])
         internalCutURLs = Set(urls.map(\.standardizedFileURL))
         cutChangeCount = pb.changeCount
+        NotificationCenter.default.post(name: Self.didChangeNotification, object: self)
     }
 
     func pasteboardFileURLs() -> [URL] {
@@ -56,6 +59,7 @@ final class ClipboardManager {
     func clearCutState() {
         internalCutURLs.removeAll()
         cutChangeCount = nil
+        NotificationCenter.default.post(name: Self.didChangeNotification, object: self)
     }
 
     func copyPaths(_ urls: [URL]) {
@@ -66,5 +70,6 @@ final class ClipboardManager {
         pb.setString(joined, forType: .string)
         internalCutURLs.removeAll()
         cutChangeCount = nil
+        NotificationCenter.default.post(name: Self.didChangeNotification, object: self)
     }
 }

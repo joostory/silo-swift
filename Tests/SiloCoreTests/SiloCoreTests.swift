@@ -213,4 +213,43 @@ struct SiloCoreTests {
         #expect(!reloaded.toggle(dir2))
         #expect(!reloaded.contains(dir2))
     }
+
+    @Test("FavoritesStore posts change notifications for cross-window sync")
+    @MainActor
+    func favoritesStorePostsNotifications() throws {
+        let fm = FileManager.default
+        let tempRoot = fm.temporaryDirectory.appendingPathComponent("silo-favs-notify-\(UUID().uuidString)", isDirectory: true)
+        let dir1 = tempRoot.appendingPathComponent("Alpha", isDirectory: true)
+        try fm.createDirectory(at: dir1, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: tempRoot) }
+
+        let suiteName = "silo.test.notify.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        final class Counter: @unchecked Sendable {
+            var value = 0
+        }
+
+        let store = FavoritesStore(defaults: defaults, storageKey: "favs")
+        let counter = Counter()
+        let token = NotificationCenter.default.addObserver(
+            forName: FavoritesStore.didChangeNotification,
+            object: store,
+            queue: nil
+        ) { _ in
+            counter.value += 1
+        }
+        defer { NotificationCenter.default.removeObserver(token) }
+
+        #expect(store.add(dir1))
+        #expect(counter.value == 1)
+
+        // Duplicate add should not fire notification
+        #expect(!store.add(dir1))
+        #expect(counter.value == 1)
+
+        #expect(store.remove(dir1))
+        #expect(counter.value == 2)
+    }
 }

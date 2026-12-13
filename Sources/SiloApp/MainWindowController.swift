@@ -12,6 +12,8 @@ private final class QuickLookItem: NSObject, QLPreviewItem, @unchecked Sendable 
 
 @MainActor
 final class MainWindowController: NSWindowController {
+    private static let windowFrameAutosaveName = NSWindow.FrameAutosaveName("SiloMainWindow")
+
     private let topBar = TopBarView()
     private let splitView = NSSplitView()
     private let folderTreeVC = FolderTreeViewController()
@@ -19,16 +21,25 @@ final class MainWindowController: NSWindowController {
 
     private var history = NavigationHistory()
     private let watcher = DirectoryWatcher()
-    private let favoritesStore = FavoritesStore()
+    private let favoritesStore: FavoritesStore
     private var showHiddenFiles = false
     private var previewItems: [QuickLookItem] = []
     private var infoPanels: [FileInfoPanelController] = []
+
+    var onOpenNewWindow: ((URL) -> Void)?
+    var onWillClose: ((MainWindowController) -> Void)?
 
     var currentDirectory: URL? {
         history.current
     }
 
-    init(initialTarget: ResolvedTarget) {
+    init(
+        initialTarget: ResolvedTarget,
+        favoritesStore: FavoritesStore = FavoritesStore(),
+        cascadingFrom referenceWindow: NSWindow? = nil
+    ) {
+        self.favoritesStore = favoritesStore
+
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 1080, height: 680),
             styleMask: [.titled, .closable, .miniaturizable, .resizable],
@@ -37,11 +48,20 @@ final class MainWindowController: NSWindowController {
         )
         window.minSize = NSSize(width: 640, height: 420)
         window.title = "Silo"
-        window.setFrameAutosaveName("SiloMainWindow")
-        window.center()
+        window.tabbingMode = .disallowed
+
+        if let referenceWindow {
+            let nextTopLeft = referenceWindow.cascadeTopLeft(from: .zero)
+            window.setFrame(NSRect(origin: .zero, size: referenceWindow.frame.size), display: false)
+            window.cascadeTopLeft(from: nextTopLeft)
+        } else if !window.setFrameUsingName(Self.windowFrameAutosaveName) {
+            window.center()
+        }
 
         super.init(window: window)
+        window.delegate = self
         setupUI()
+        observeSharedState()
         navigate(to: initialTarget.directory, recordHistory: true, selecting: initialTarget.selectedFile, syncTree: true)
         fileListVC.focus()
     }
@@ -123,6 +143,32 @@ final class MainWindowController: NSWindowController {
             foldersFirst: fileListVC.sortOrder.foldersFirst,
             showHiddenFiles: showHiddenFiles
         )
+    }
+
+    private func observeSharedState() {
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(handleFavoritesDidChange(_:)),
+            name: FavoritesStore.didChangeNotification,
+            object: favoritesStore
+        )
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(handleClipboardDidChange(_:)),
+            name: ClipboardManager.didChangeNotification,
+            object: ClipboardManager.shared
+        )
+    }
+
+    @objc private func handleFavoritesDidChange(_ notification: Notification) {
+        folderTreeVC.updateFavorites(favoritesStore.urls)
+        if let current = currentDirectory {
+            topBar.updateFavoriteState(isFavorite: favoritesStore.contains(current))
+        }
+    }
+
+    @objc private func handleClipboardDidChange(_ notification: Notification) {
+        fileListVC.refreshVisualState()
     }
 
     // MARK: - Navigation
@@ -249,7 +295,8 @@ final class MainWindowController: NSWindowController {
     }
 
     private func refreshQuickLookIfVisible() {
-        guard QLPreviewPanel.sharedPreviewPanelExists(),
+        guard window?.isKeyWindow == true,
+              QLPreviewPanel.sharedPreviewPanelExists(),
               let panel = QLPreviewPanel.shared(),
               panel.isVisible else {
             return
@@ -540,6 +587,24 @@ final class MainWindowController: NSWindowController {
     }
 }
 
+// MARK: - NSWindowDelegate
+
+extension MainWindowController: NSWindowDelegate {
+    func windowDidResize(_ notification: Notification) {
+        window?.saveFrame(usingName: Self.windowFrameAutosaveName)
+    }
+
+    func windowDidMove(_ notification: Notification) {
+        window?.saveFrame(usingName: Self.windowFrameAutosaveName)
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        watcher.stop()
+        NotificationCenter.default.removeObserver(self)
+        onWillClose?(self)
+    }
+}
+
 // MARK: - NSSplitViewDelegate
 
 extension MainWindowController: NSSplitViewDelegate {
@@ -629,6 +694,10 @@ extension MainWindowController: NSMenuItemValidation {
 extension MainWindowController: FolderTreeViewControllerDelegate {
     func folderTree(_ controller: FolderTreeViewController, didSelectFolder url: URL) {
         navigate(to: url, recordHistory: true, syncTree: false)
+    }
+
+    func folderTree(_ controller: FolderTreeViewController, didRequestOpenInNewWindow url: URL) {
+        onOpenNewWindow?(url)
     }
 
     func folderTreeDidRequestFocusSwitch(_ controller: FolderTreeViewController) {
@@ -821,5 +890,9 @@ extension MainWindowController: FileListViewControllerDelegate {
 
     func fileList(_ controller: FileListViewController, didRequestToggleFavorite url: URL) {
         toggleFavorite(url: url)
+    }
+
+    func fileList(_ controller: FileListViewController, didRequestOpenInNewWindow url: URL) {
+        onOpenNewWindow?(url)
     }
 }

@@ -21,6 +21,7 @@ protocol FileListViewControllerDelegate: AnyObject {
     func fileListSelectionDidChange(_ controller: FileListViewController)
     func fileList(_ controller: FileListViewController, isFavorite url: URL) -> Bool
     func fileList(_ controller: FileListViewController, didRequestToggleFavorite url: URL)
+    func fileList(_ controller: FileListViewController, didRequestOpenInNewWindow url: URL)
 }
 
 final class SiloTableView: NSTableView {
@@ -752,6 +753,13 @@ extension FileListViewController: NSMenuDelegate {
             openItem.target = self
             menu.addItem(openItem)
 
+            if items.count == 1, let first = items.first, first.isBrowsableFolder {
+                let openInNewWindowItem = NSMenuItem(title: "Open in New Window", action: #selector(contextOpenInNewWindow(_:)), keyEquivalent: "")
+                openInNewWindowItem.target = self
+                openInNewWindowItem.representedObject = first.url
+                menu.addItem(openInNewWindowItem)
+            }
+
             let quickLookItem = NSMenuItem(title: "Quick Look", action: #selector(contextQuickLook(_:)), keyEquivalent: "")
             quickLookItem.target = self
             menu.addItem(quickLookItem)
@@ -816,6 +824,11 @@ extension FileListViewController: NSMenuDelegate {
 
     @objc private func contextOpen(_ sender: Any?) {
         openSelectedItems()
+    }
+
+    @objc private func contextOpenInNewWindow(_ sender: NSMenuItem) {
+        guard let url = sender.representedObject as? URL else { return }
+        delegate?.fileList(self, didRequestOpenInNewWindow: url)
     }
 
     @objc private func contextQuickLook(_ sender: Any?) {

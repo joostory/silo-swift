@@ -4,6 +4,7 @@ import SiloCore
 @MainActor
 protocol FolderTreeViewControllerDelegate: AnyObject {
     func folderTree(_ controller: FolderTreeViewController, didSelectFolder url: URL)
+    func folderTree(_ controller: FolderTreeViewController, didRequestOpenInNewWindow url: URL)
     func folderTreeDidRequestFocusSwitch(_ controller: FolderTreeViewController)
     func folderTreeDidRequestNavigateUp(_ controller: FolderTreeViewController)
     func folderTreeDidRequestNavigateBack(_ controller: FolderTreeViewController)
@@ -560,6 +561,11 @@ extension FolderTreeViewController: NSMenuDelegate {
         openItem.representedObject = url
         menu.addItem(openItem)
 
+        let openInNewWindowItem = NSMenuItem(title: "Open in New Window", action: #selector(contextOpenInNewWindow(_:)), keyEquivalent: "")
+        openInNewWindowItem.target = self
+        openInNewWindowItem.representedObject = url
+        menu.addItem(openInNewWindowItem)
+
         let isFav = delegate?.folderTree(self, isFavorite: url) ?? false
         let favTitle = isFav ? "Remove from Favorites" : "Add to Favorites"
         let favItem = NSMenuItem(title: favTitle, action: #selector(contextToggleFavorite(_:)), keyEquivalent: "")
@@ -621,6 +627,11 @@ extension FolderTreeViewController: NSMenuDelegate {
     @objc private func contextOpen(_ sender: NSMenuItem) {
         guard let url = sender.representedObject as? URL else { return }
         delegate?.folderTree(self, didSelectFolder: url)
+    }
+
+    @objc private func contextOpenInNewWindow(_ sender: NSMenuItem) {
+        guard let url = sender.representedObject as? URL else { return }
+        delegate?.folderTree(self, didRequestOpenInNewWindow: url)
     }
 
     @objc private func contextToggleFavorite(_ sender: NSMenuItem) {

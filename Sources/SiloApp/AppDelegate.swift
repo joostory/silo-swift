@@ -3,7 +3,8 @@ import SiloCore
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    private var mainWindowController: MainWindowController?
+    private var windowControllers: [MainWindowController] = []
+    private let favoritesStore = FavoritesStore()
     private let initialTarget: ResolvedTarget
 
     init(initialTarget: ResolvedTarget) {
@@ -13,15 +14,64 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         setupMainMenu()
-
-        let controller = MainWindowController(initialTarget: initialTarget)
-        self.mainWindowController = controller
-        controller.showWindow(nil)
+        openWindow(target: initialTarget)
         NSApp.activate(ignoringOtherApps: true)
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         true
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if !flag {
+            let home = FileManager.default.homeDirectoryForCurrentUser.standardizedFileURL
+            openWindow(target: ResolvedTarget(directory: home, selectedFile: nil))
+        }
+        return true
+    }
+
+    @objc func newWindow(_ sender: Any?) {
+        let activeController = activeWindowController()
+        let directory = activeController?.currentDirectory
+            ?? FileManager.default.homeDirectoryForCurrentUser.standardizedFileURL
+        openWindow(
+            target: ResolvedTarget(directory: directory, selectedFile: nil),
+            cascadingFrom: activeController?.window
+        )
+    }
+
+    @discardableResult
+    func openWindow(target: ResolvedTarget, cascadingFrom referenceWindow: NSWindow? = nil) -> MainWindowController {
+        let controller = MainWindowController(
+            initialTarget: target,
+            favoritesStore: favoritesStore,
+            cascadingFrom: referenceWindow
+        )
+        controller.onOpenNewWindow = { [weak self, weak controller] url in
+            self?.openWindow(
+                target: ResolvedTarget(directory: url, selectedFile: nil),
+                cascadingFrom: controller?.window
+            )
+        }
+        controller.onWillClose = { [weak self] closedController in
+            self?.windowControllers.removeAll { $0 === closedController }
+        }
+        windowControllers.append(controller)
+        controller.showWindow(nil)
+        controller.window?.makeKeyAndOrderFront(nil)
+        return controller
+    }
+
+    private func activeWindowController() -> MainWindowController? {
+        if let keyWindow = NSApp.keyWindow,
+           let match = windowControllers.first(where: { $0.window === keyWindow }) {
+            return match
+        }
+        if let mainWindow = NSApp.mainWindow,
+           let match = windowControllers.first(where: { $0.window === mainWindow }) {
+            return match
+        }
+        return windowControllers.last
     }
 
     private func setupMainMenu() {
@@ -44,6 +94,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // File Menu
         let fileMenuItem = NSMenuItem()
         let fileMenu = NSMenu(title: "File")
+
+        let newWindowItem = fileMenu.addItem(withTitle: "New Window", action: #selector(AppDelegate.newWindow(_:)), keyEquivalent: "n")
+        newWindowItem.keyEquivalentModifierMask = [.command]
+        newWindowItem.target = self
+
+        fileMenu.addItem(.separator())
 
         let openItem = fileMenu.addItem(withTitle: "Open", action: #selector(MainWindowController.openSelected(_:)), keyEquivalent: "o")
         openItem.keyEquivalentModifierMask = [.command]
@@ -150,6 +206,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let windowMenu = NSMenu(title: "Window")
         windowMenu.addItem(withTitle: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
         windowMenu.addItem(withTitle: "Zoom", action: #selector(NSWindow.performZoom(_:)), keyEquivalent: "")
+        windowMenu.addItem(.separator())
+        windowMenu.addItem(withTitle: "Bring All to Front", action: #selector(NSApplication.arrangeInFront(_:)), keyEquivalent: "")
         windowMenuItem.submenu = windowMenu
         mainMenu.addItem(windowMenuItem)
 
