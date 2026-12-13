@@ -3,7 +3,8 @@
 **Swift + AppKit**으로 만드는 macOS 네이티브 파일 탐색기 `silo`입니다.
 
 - 공통 기능 명세: [SPEC.md](./SPEC.md)
-- 비교 구현체: `../silo-gpui` (Rust + GPUI)
+
+![](./silo-swift.png)
 
 ## 기술 스택
 
