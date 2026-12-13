@@ -10,6 +10,42 @@ private final class QuickLookItem: NSObject, QLPreviewItem, @unchecked Sendable 
     }
 }
 
+private final class SiloWindow: NSWindow {
+    var onNavigateBack: (() -> Void)?
+    var onNavigateForward: (() -> Void)?
+
+    override func sendEvent(_ event: NSEvent) {
+        switch event.type {
+        case .otherMouseDown:
+            if event.buttonNumber == 3 {
+                onNavigateBack?()
+                return
+            } else if event.buttonNumber == 4 {
+                onNavigateForward?()
+                return
+            }
+        case .otherMouseUp:
+            if event.buttonNumber == 3 || event.buttonNumber == 4 {
+                return
+            }
+        default:
+            break
+        }
+        super.sendEvent(event)
+    }
+
+    override func swipe(with event: NSEvent) {
+        if event.deltaX > 0 {
+            onNavigateBack?()
+            return
+        } else if event.deltaX < 0 {
+            onNavigateForward?()
+            return
+        }
+        super.swipe(with: event)
+    }
+}
+
 @MainActor
 final class MainWindowController: NSWindowController {
     private static let windowFrameAutosaveName = NSWindow.FrameAutosaveName("SiloMainWindow")
@@ -40,7 +76,7 @@ final class MainWindowController: NSWindowController {
     ) {
         self.favoritesStore = favoritesStore
 
-        let window = NSWindow(
+        let window = SiloWindow(
             contentRect: NSRect(x: 0, y: 0, width: 1080, height: 680),
             styleMask: [.titled, .closable, .miniaturizable, .resizable],
             backing: .buffered,
@@ -60,6 +96,8 @@ final class MainWindowController: NSWindowController {
 
         super.init(window: window)
         window.delegate = self
+        window.onNavigateBack = { [weak self] in self?.navigateBack(nil) }
+        window.onNavigateForward = { [weak self] in self?.navigateForward(nil) }
         setupUI()
         observeSharedState()
         navigate(to: initialTarget.directory, recordHistory: true, selecting: initialTarget.selectedFile, syncTree: true)
