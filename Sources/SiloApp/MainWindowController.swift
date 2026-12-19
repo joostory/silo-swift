@@ -60,6 +60,7 @@ final class MainWindowController: NSWindowController {
     private let favoritesStore: FavoritesStore
     private var showHiddenFiles = false
     private var previewItems: [QuickLookItem] = []
+    private weak var previewPanel: QLPreviewPanel?
     private var infoPanels: [FileInfoPanelController] = []
 
     var onOpenNewWindow: ((URL) -> Void)?
@@ -333,9 +334,7 @@ final class MainWindowController: NSWindowController {
     }
 
     private func refreshQuickLookIfVisible() {
-        guard window?.isKeyWindow == true,
-              QLPreviewPanel.sharedPreviewPanelExists(),
-              let panel = QLPreviewPanel.shared(),
+        guard let panel = previewPanel,
               panel.isVisible else {
             return
         }
@@ -612,13 +611,18 @@ final class MainWindowController: NSWindowController {
 
     override func beginPreviewPanelControl(_ panel: QLPreviewPanel!) {
         MainActor.assumeIsolated {
+            previewPanel = panel
             panel.dataSource = self
             panel.delegate = self
+            previewItems = activeSelectedURLs().map { QuickLookItem(url: $0) }
         }
     }
 
     override func endPreviewPanelControl(_ panel: QLPreviewPanel!) {
         MainActor.assumeIsolated {
+            if previewPanel === panel {
+                previewPanel = nil
+            }
             panel.dataSource = nil
             panel.delegate = nil
         }
@@ -678,7 +682,11 @@ extension MainWindowController: QLPreviewPanelDataSource, QLPreviewPanelDelegate
         nonisolated(unsafe) let keyEvent = event
         return MainActor.assumeIsolated {
             if let keyEvent, keyEvent.type == .keyDown {
-                fileListVC.tableView.keyDown(with: keyEvent)
+                if isTreeFocused {
+                    folderTreeVC.outlineView.keyDown(with: keyEvent)
+                } else {
+                    fileListVC.tableView.keyDown(with: keyEvent)
+                }
                 return true
             }
             return false
